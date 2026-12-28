@@ -36,28 +36,31 @@ The in-game help guide will automatically adapt.
 Every `<player>` argument accepts and suggests online player names only; entity selectors such as `@a`, `@p`, and `@s` are not supported.
 The `/ptp` `<x> <y> <z>` text is a non-selectable format hint rather than a current-coordinate suggestion; `~` and `^` relative coordinates remain supported.
 
-Waypoint names may contain Unicode and special characters without quotes as long as they contain no whitespace. A name containing spaces must be enclosed in double quotes in every waypoint command. Quoted names without spaces remain valid as well. Examples: `主城`, `主城#1`, and `"Main City"`. Create requires the type before the name, such as `/ptpwarp create server 主城`; delete keeps the optional suffix form `/ptpwarp delete "主城" forced`. There are no legacy duplicate command branches. With the cursor immediately after `teleport`, `delete`, `rename`, `invite`, or `exclude`, the server lists complete applicable waypoint choices such as `"樱花谷"`; this is a choice list, not prefix matching after typing part of a name. Online players are then completed after `invite/exclude`. Clicking a command in `/ptphelp` inserts only its executable command prefix and never copies placeholder text such as `<name>` or `<player>`.
+Waypoint names may contain Unicode and special characters without quotes as long as they contain no whitespace. A name containing spaces must be enclosed in double quotes in every waypoint command. Quoted names without spaces remain valid as well. Examples: `主城`, `主城#1`, and `"Main City"`. Create requires the type before the name, such as `/warp create server 主城`; delete keeps the optional suffix form `/warp delete "主城" forced`. There are no legacy duplicate command branches. With the cursor immediately after `teleport`, `delete`, `rename`, `invite`, or `exclude`, the server lists complete applicable waypoint choices such as `"樱花谷"`; this is a choice list, not prefix matching after typing part of a name. Online players are then completed after `invite/exclude`. Clicking a command in `/ptphelp` inserts only its executable command prefix and never copies placeholder text such as `<name>` or `<player>`.
 
 | Command                                                  | Description                                                                  |
 |----------------------------------------------------------|------------------------------------------------------------------------------|
 | `/ptphelp`                                               | Get command guide for PayTp                                                  |
 | `/ptp (dimension) <x> <y> <z>`                           | Teleport to specified coordinates (in a specific dimension)                  |
-| `/ptpto <player>`                                        | Send request to teleport to a player                                         |
-| `/ptphere <player>`                                      | Send request to a player to teleport to you                                  |
-| `/ptpaccept (player)`                                    | Accept a teleport request (from a specific player)                           |
-| `/ptpdeny (player)`                                      | Deny a teleport request (from a specific player)                             |
-| `/ptpcancel (player)`                                    | Cancel a pending teleport request (to a specific player)                     |
-| `/ptpback`                                               | Return to the previous location                                              |
-| `/ptphome`                                               | Teleport to your home (if configured)                                        |
-| `/ptphome set`                                           | Set your home to your current position                                       |
-| `/ptpwarp`                                               | Open the categorized and paginated server-side waypoint SGUI.                |
-| `/ptpwarp teleport <name>`                               | Teleport to the specified waypoint                                           |
-| `/ptpwarp create (private/public/server) <name>`         | Create a waypoint with an explicit type; `server` is permission-controlled.  |
-| `/ptpwarp delete <name> (forced)`                        | Delete your waypoint; `forced` is permission-controlled.                     |
-| `/ptpwarp rename <name> <new_name>`                      | Rename a waypoint you created.                                               |
-| `/ptpwarp invite <name> <player>`                        | Invite a player to one of your private waypoints.                            |
-| `/ptpwarp exclude <name> <player>`                       | Remove an invited player from a private waypoint.                            |
-| `/ptpwarp list (all/public/owned/invited/server) (page)` | Filter and page through server waypoints.                                    |
+| `/tpa <player>`                                          | Send a request to teleport to a player                                      |
+| `/tpahere <player>`                                      | Ask a player to teleport to you                                             |
+| `/tpaccept (player)`                                     | Accept a teleport request                                                   |
+| `/tpdeny (player)`                                       | Deny a teleport request                                                     |
+| `/tpcancel (player)`                                     | Cancel a pending teleport request                                           |
+| `/warp-back`                                             | Return to the previous location                                             |
+| `/home [name]`                                           | Teleport to a named home                                                    |
+| `/home set [name]`                                       | Set a named home at your current position                                   |
+| `/warp`                                                  | Open the categorized and paginated server-side waypoint SGUI                |
+| `/warp teleport <name>`                                  | Teleport to the specified waypoint                                          |
+| `/warp create (private/public/server) <name>`            | Create a waypoint with an explicit type; `server` is permission-controlled |
+| `/warp delete <name> (forced)`                           | Delete your waypoint; `forced` is permission-controlled                     |
+| `/warp rename <name> <new_name>`                         | Rename a waypoint you created                                               |
+| `/warp invite <name> <player>`                           | Invite a player to one of your private waypoints                            |
+| `/warp exclude <name> <player>`                          | Remove an invited player from a private waypoint                            |
+| `/warp list (all/public/owned/invited/server) (page)`    | Filter and page through server waypoints                                    |
+| `/rtp`                                                   | Teleport to a random safe location                                          |
+| `/warp-list (page)`                                      | List visible waypoints                                                      |
+| `/tpcooldown <item>`                                     | Sacrifice a configured hotbar item to reduce cooldown                       |
 
 ---
 
@@ -98,17 +101,17 @@ Waypoint names may contain Unicode and special characters without quotes as long
     "expireTime": 10
   },
   "home": {
-    "homeCommand": "ptphome",
+    "homeCommand": "home",
     "setRespawnPoint": false
   },
   "back": {
-    "backCommand": "ptpback",
+    "backCommand": "warp-back",
     "maxBackStack": 10
   },
   "warp": {
-    "warpCommand": "ptpwarp",
+    "warpCommand": "warp",
     "serverWarpPermission": 2,
-    "autoDeleteInactiveWarps": true,
+    "autoDeleteInactiveWarps": false,
     "maxInactiveTicks": 100,
     "checkPeriodTicks": 20
   },
@@ -204,11 +207,11 @@ Add `<locale>.json` under `src/main/resources/assets/pay-to-teleport/lang/`. The
 
 | Field           | Type     | Description                                                                             |
 |-----------------|----------|-----------------------------------------------------------------------------------------|
-| `toCommand`     | `string` | Command to request teleporting to the target player (default `/ptpto`).                 |
-| `hereCommand`   | `string` | Command to request the target player to teleport to your location (default `/ptphere`). |
-| `acceptCommand` | `string` | Command to accept a request (default `/ptpaccept`).                                     |
-| `denyCommand`   | `string` | Command to deny a request (default `/ptpdeny`).                                         |
-| `cancelCommand` | `string` | Command to cancel a sent request (default `/ptpcancel`).                                |
+| `toCommand`     | `string` | Command to request teleporting to the target player (default `/tpa`).                 |
+| `hereCommand`   | `string` | Command to request the target player to teleport to your location (default `/tpahere`). |
+| `acceptCommand` | `string` | Command to accept a request (default `/tpaccept`).                                     |
+| `denyCommand`   | `string` | Command to deny a request (default `/tpdeny`).                                         |
+| `cancelCommand` | `string` | Command to cancel a sent request (default `/tpcancel`).                                |
 
 #### Configuration
 
@@ -222,7 +225,7 @@ Add `<locale>.json` under `src/main/resources/assets/pay-to-teleport/lang/`. The
 
 | Field             | Type      | Description                                                                                                                                                                                                                                            |
 |-------------------|-----------|--------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
-| `homeCommand`     | `string`  | Command to teleport home (default `/ptphome`).                                                                                                                                                                                                         |
+| `homeCommand`     | `string`  | Command to teleport home (default `/home`).                                                                                                                                                                                                            |
 | `setRespawnPoint` | `boolean` | Also move the player's respawn point when setting home; defaults to `false`. When the player respawns at Home, the vanilla bed stand-up position resolver is always used; if it finds no valid position, the player is moved to the world spawn point. |
 
 ---
@@ -231,7 +234,7 @@ Add `<locale>.json` under `src/main/resources/assets/pay-to-teleport/lang/`. The
 
 | Field          | Type     | Description                                                                         |
 |----------------|----------|-------------------------------------------------------------------------------------|
-| `backCommand`  | `string` | Command to return to previous location (default `/ptpback`).                        |
+| `backCommand`  | `string` | Command to return to previous location (default `/warp-back`).                       |
 | `maxBackStack` | `int`    | Maximum saved historical positions; defaults to `10` and must be greater than zero. |
 
 ---
@@ -240,13 +243,13 @@ Add `<locale>.json` under `src/main/resources/assets/pay-to-teleport/lang/`. The
 
 | Field                  | Type      | Description                                                                                                                            |
 |------------------------|-----------|----------------------------------------------------------------------------------------------------------------------------------------|
-| `warpCommand`             | `string`  | Command name to teleport to a waypoint (default `/ptpwarp`).                                                                           |
+| `warpCommand`             | `string`  | Command name to teleport to a waypoint (default `/warp`).                                                                               |
 | `serverWarpPermission`    | `int`     | Minecraft permission level required to create server waypoints and force-delete waypoints; ranges from `0` to `4` and defaults to `2`. |
-| `autoDeleteInactiveWarps` | `boolean` | Delete a waypoint after its beacon exceeds the inactivity timeout; defaults to `true`. When disabled, it remains unavailable until the beacon reactivates. |
+| `autoDeleteInactiveWarps` | `boolean` | Delete a waypoint after its beacon exceeds the inactivity timeout; defaults to `false`. When disabled, it remains unavailable until the beacon reactivates. |
 | `maxInactiveTicks`        | `int`     | Beacon inactivity timeout in ticks; defaults to `100` and must be non-negative.                                                        |
 | `checkPeriodTicks`        | `int`     | Waypoint-to-beacon check interval in ticks; defaults to `20` and must be greater than zero.                                            |
 
-Running `/ptpwarp` without arguments opens a six-filter SGUI for all, server, owned, public, invited, and locked waypoints. The filters are arranged vertically in the first column as a water bucket, netherite ingot, gold ingot, iron ingot, copper ingot, and empty bucket; the second column is a cyan stained-glass divider. In the remaining 7×6 region, the top row contains Previous, the summary book, and Next, the middle 7×4 area displays 28 waypoints per page, and the bottom row places Refresh on the left and Close on the right. Every usable waypoint is an emerald block, while inactive and locked waypoints are redstone blocks. Attempting a locked waypoint reports that access has not been granted instead of claiming the waypoint does not exist. Locked entries do not reveal their owner or coordinates. Every click resolves the waypoint again through the same access, activity, safety, cross-dimension, price, and payment path used by `/ptpwarp teleport <name>`, so a waypoint deleted or invalidated while the menu is open cannot be used from stale menu data. The SGUI uses vanilla container packets and requires no client mod.
+Running `/warp` without arguments opens a six-filter SGUI for all, server, owned, public, invited, and locked waypoints. The filters are arranged vertically in the first column as a water bucket, netherite ingot, gold ingot, iron ingot, copper ingot, and empty bucket; the second column is a cyan stained-glass divider. In the remaining 7×6 region, the top row contains Previous, the summary book, and Next, the middle 7×4 area displays 28 waypoints per page, and the bottom row places Refresh on the left and Close on the right. Every usable waypoint is an emerald block, while inactive and locked waypoints are redstone blocks. Attempting a locked waypoint reports that access has not been granted instead of claiming the waypoint does not exist. Locked entries do not reveal their owner or coordinates. Every click resolves the waypoint again through the same access, activity, safety, cross-dimension, price, and payment path used by `/warp teleport <name>`, so a waypoint deleted or invalidated while the menu is open cannot be used from stale menu data. The SGUI uses vanilla container packets and requires no client mod.
 
 ---
 
@@ -274,6 +277,55 @@ Running `/ptpwarp` without arguments opens a six-filter SGUI for all, server, ow
 | `prioritizeEnderChest` | `boolean` | Prioritize Ender Chest deduction; defaults to `true` and requires `allowEnderChest`.  |
 | `allowShulkerBox`      | `boolean` | Allow Shulker Box currency; defaults to `false`.                                      |
 | `prioritizeShulkerBox` | `boolean` | Prioritize Shulker Box deduction; defaults to `false` and requires `allowShulkerBox`. |
+
+---
+
+### Economy Settings
+
+The `economy` section controls fixed command costs, online-time credit recovery, home limits, warp pricing, and cooldown sacrifices. These settings are separate from the JEXL price algorithm used by coordinate teleport and other script-priced teleport paths.
+
+#### Economy Commands
+
+| Field                   | Type     | Description                                             |
+| ----------------------- | -------- | ------------------------------------------------------- |
+| `randomTeleportCommand` | `string` | Random teleport command; defaults to `/rtp`.            |
+| `warpListCommand`       | `string` | Standalone warp-list command; defaults to `/warp-list`. |
+| `cooldownCommand`       | `string` | Cooldown sacrifice command; defaults to `/tpcooldown`.  |
+
+#### Credits and Fixed Costs
+
+| Field                         | Type  | Description                                                                   |
+| ----------------------------- | ----- | ----------------------------------------------------------------------------- |
+| `creditIntervalHours`         | `int` | In-game hours of online time required to recover one credit; defaults to `4`. |
+| `minCredits`                  | `int` | Protected minimum credit balance; defaults to `0`.                            |
+| `maxCredits`                  | `int` | Maximum stored credit balance; defaults to `3`.                               |
+| `commandCosts.tpa`            | `int` | Cost to send a `/tpa` request; defaults to `1`.                               |
+| `commandCosts.tpahere`        | `int` | Cost to send a `/tpahere` request; defaults to `1`.                           |
+| `commandCosts.randomTeleport` | `int` | Cost for `/rtp`; defaults to `2`.                                             |
+| `commandCosts.home`           | `int` | Cost to teleport to a home; defaults to `1`.                                  |
+| `commandCosts.warp`           | `int` | Cost for a non-free warp; defaults to `1`.                                    |
+
+#### Home and Warp Costs
+
+| Field                          | Type      | Description                                                         |
+| ------------------------------ | --------- | ------------------------------------------------------------------- |
+| `homeCosts.maxHomes`           | `int`     | Maximum number of named homes; defaults to `3`.                     |
+| `homeCosts.setHomeCost`        | `int`     | Cost to create a new home; defaults to `1`.                         |
+| `homeCosts.additionalHomeCost` | `int`     | Cost to replace an existing home; defaults to `2`.                  |
+| `warpCosts.freeByDefault`      | `boolean` | Makes newly created warps free by default; defaults to `true`.      |
+| `warpCosts.defaultCost`        | `int`     | Cost for a warp whose `free` property is disabled; defaults to `1`. |
+
+#### Cooldown Sacrifices
+
+Each object in `economy.sacrifices` defines a suggestion, the item consumed from the nine hotbar slots, and the number of in-game hours removed from the credit cooldown.
+
+| Field                                 | Type     | Description                                  |
+| ------------------------------------- | -------- | -------------------------------------------- |
+| `sacrifices[].suggestion`             | `string` | Value accepted by `/tpcooldown <item>`.      |
+| `sacrifices[].item`                   | `string` | Minecraft item ID consumed from the hotbar.  |
+| `sacrifices[].cooldownReductionHours` | `int`    | Cooldown reduction in in-game hours.         |
+
+The default sacrifices are `divine_fragment` (`minecraft:turtle_scute`, `5` hours) and `diamond` (`minecraft:diamond`, `24` hours).
 
 ---
 
