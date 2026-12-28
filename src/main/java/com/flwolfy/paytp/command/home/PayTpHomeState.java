@@ -26,9 +26,17 @@ public class PayTpHomeState extends SavedData {
           Codec.unboundedMap(
               Codec.STRING,   // UUID as string
               PayTpData.CODEC
-          ).fieldOf("homes").forGetter(state ->
-              state.homeMap.entrySet().stream()
+          ).optionalFieldOf("homes", Map.of()).forGetter(state ->
+              state.defaultHomeMap().entrySet().stream()
                   .collect(Collectors.toMap(e -> e.getKey().toString(), Map.Entry::getValue))
+          ),
+          Codec.unboundedMap(
+              Codec.STRING,
+              Codec.unboundedMap(Codec.STRING, PayTpData.CODEC)
+          ).optionalFieldOf("namedHomes", Map.of()).forGetter(state ->
+              state.homeMap.entrySet().stream().collect(Collectors.toMap(
+                  e -> e.getKey().toString(), Map.Entry::getValue
+              ))
           )
       ).apply(instance, PayTpHomeState::new)
   );
@@ -40,30 +48,70 @@ public class PayTpHomeState extends SavedData {
       DataFixTypes.PLAYER
   );
 
-  private final Map<UUID, PayTpData> homeMap;
+  private final Map<UUID, Map<String, PayTpData>> homeMap;
 
   public PayTpHomeState() {
     this.homeMap = new HashMap<>();
   }
 
-  private PayTpHomeState(Map<String, PayTpData> map) {
+  private PayTpHomeState(
+      Map<String, PayTpData> legacyMap,
+      Map<String, Map<String, PayTpData>> namedMap
+  ) {
     this.homeMap = new HashMap<>();
-    map.forEach((k, v) -> this.homeMap.put(UUID.fromString(k), v));
+    namedMap.forEach((uuid, homes) -> this.homeMap.put(
+        UUID.fromString(uuid), new HashMap<>(homes)
+    ));
+    legacyMap.forEach((uuid, home) -> this.homeMap
+        .computeIfAbsent(UUID.fromString(uuid), ignored -> new HashMap<>())
+        .putIfAbsent("default", home));
   }
 
   // ====================================== //
   // ============= Home Setting =========== //
   // ====================================== //
-  public void setHome(UUID player, Vec3 pos, ResourceKey<Level> dimension) {
-    homeMap.put(player, new PayTpData(dimension, pos));
+  public void setHome(
+      UUID player,
+      String name,
+      Vec3 pos,
+      ResourceKey<Level> dimension
+  ) {
+    homeMap.computeIfAbsent(player, ignored -> new HashMap<>())
+        .put(name, new PayTpData(dimension, pos));
     setDirty();
   }
 
+  public void setHome(UUID player, Vec3 pos, ResourceKey<Level> dimension) {
+    setHome(player, "default", pos, dimension);
+  }
+
   public PayTpData getHome(UUID player) {
-    return homeMap.get(player);
+    return getHome(player, "default");
+  }
+
+  public PayTpData getHome(UUID player, String name) {
+    Map<String, PayTpData> homes = homeMap.get(player);
+    return homes == null ? null : homes.get(name);
   }
 
   public boolean hasHome(UUID player) {
-    return homeMap.containsKey(player);
+    return hasHome(player, "default");
+  }
+
+  public boolean hasHome(UUID player, String name) {
+    return getHome(player, name) != null;
+  }
+
+  public int homeCount(UUID player) {
+    return homeMap.getOrDefault(player, Map.of()).size();
+  }
+
+  private Map<UUID, PayTpData> defaultHomeMap() {
+    Map<UUID, PayTpData> defaults = new HashMap<>();
+    homeMap.forEach((player, homes) -> {
+      PayTpData home = homes.get("default");
+      if (home != null) defaults.put(player, home);
+    });
+    return defaults;
   }
 }

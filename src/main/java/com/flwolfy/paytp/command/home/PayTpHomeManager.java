@@ -45,9 +45,13 @@ public class PayTpHomeManager {
    * @param setRespawnPoint whether the player's respawn point should follow the home
    */
   public void setHome(ServerPlayer player, boolean setRespawnPoint) {
+    setHome(player, "default", setRespawnPoint);
+  }
+
+  public void setHome(ServerPlayer player, String name, boolean setRespawnPoint) {
     ServerLevel overworld = player.level().getServer().overworld();
     PayTpData home = new PayTpData(player.level().dimension(), player.position());
-    getState(overworld).setHome(player.getUUID(), home.pos(), home.world());
+    getState(overworld).setHome(player.getUUID(), name, home.pos(), home.world());
 
     if (setRespawnPoint) {
       player.setRespawnPosition(
@@ -122,8 +126,12 @@ public class PayTpHomeManager {
    * @return the stored home, or {@code null} when none exists
    */
   public PayTpData getHome(ServerPlayer player) {
+    return getHome(player, "default");
+  }
+
+  public PayTpData getHome(ServerPlayer player, String name) {
     ServerLevel overworld = player.level().getServer().overworld();
-    return getState(overworld).getHome(player.getUUID());
+    return getState(overworld).getHome(player.getUUID(), name);
   }
 
   /**
@@ -133,7 +141,16 @@ public class PayTpHomeManager {
    * @return {@code true} when a home exists
    */
   public boolean hasHome(ServerPlayer player) {
+    return hasHome(player, "default");
+  }
+
+  public boolean hasHome(ServerPlayer player, String name) {
     ServerLevel overworld = player.level().getServer().overworld();
-    return getState(overworld).hasHome(player.getUUID());
+    return getState(overworld).hasHome(player.getUUID(), name);
+  }
+
+  public int homeCount(ServerPlayer player) {
+    ServerLevel overworld = player.level().getServer().overworld();
+    return getState(overworld).homeCount(player.getUUID());
   }
 }

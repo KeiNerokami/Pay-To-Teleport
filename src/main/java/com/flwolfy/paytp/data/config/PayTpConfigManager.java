@@ -179,7 +179,8 @@ public class PayTpConfigManager {
         data.home(),
         data.back(),
         data.warp(),
-        data.price()
+        data.price(),
+        data.economy()
     );
   }
 

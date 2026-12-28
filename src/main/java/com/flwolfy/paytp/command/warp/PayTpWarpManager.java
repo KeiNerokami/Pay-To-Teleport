@@ -86,7 +86,8 @@ public class PayTpWarpManager {
       UUID ownerId,
       String ownerName,
       AccessType accessType,
-      boolean inactive
+      boolean inactive,
+      boolean free
   ) {
     public boolean accessible() {
       return accessType != AccessType.LOCKED && !inactive;
@@ -244,6 +245,15 @@ public class PayTpWarpManager {
       String name,
       boolean publicWarp
   ) {
+    return createWarp(player, name, publicWarp, true);
+  }
+
+  public OperationResult createWarp(
+      ServerPlayer player,
+      String name,
+      boolean publicWarp,
+      boolean free
+  ) {
     MinecraftServer server = player.level().getServer();
     ServerLevel world = server.overworld();
     BlockPos playerPos = player.blockPosition();
@@ -283,7 +293,8 @@ public class PayTpWarpManager {
         warpData,
         beaconData,
         player.getUUID(),
-        publicWarp
+        publicWarp,
+        free
     );
     if (created) warpTimers.remove(name);
     return created ? OperationResult.SUCCESS : OperationResult.ALREADY_EXISTS;
@@ -300,12 +311,20 @@ public class PayTpWarpManager {
    * @return {@link OperationResult#SUCCESS}, or {@link OperationResult#ALREADY_EXISTS}
    */
   public OperationResult createServerWarp(ServerPlayer player, String name) {
+    return createServerWarp(player, name, true);
+  }
+
+  public OperationResult createServerWarp(
+      ServerPlayer player,
+      String name,
+      boolean free
+  ) {
     PayTpWarpState state = getState(player.level().getServer().overworld());
     PayTpData warpData = new PayTpData(
         player.level().dimension(),
         player.position()
     );
-    boolean created = state.setServerWarp(name, warpData);
+    boolean created = state.setServerWarp(name, warpData, free);
     return created ? OperationResult.SUCCESS : OperationResult.ALREADY_EXISTS;
   }
 
@@ -523,7 +542,8 @@ public class PayTpWarpManager {
         ownerId,
         ownerName,
         accessType,
-        isInactive(name)
+        isInactive(name),
+        state.isFree(name)
     );
   }
 

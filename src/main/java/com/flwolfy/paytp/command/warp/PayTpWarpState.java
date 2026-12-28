@@ -55,6 +55,12 @@ public class PayTpWarpState extends SavedData {
               Codec.BOOL
           ).optionalFieldOf("server", Map.of()).forGetter(state ->
               state.serverMap
+          ),
+          Codec.unboundedMap(
+              Codec.STRING,
+              Codec.BOOL
+          ).optionalFieldOf("free", Map.of()).forGetter(state ->
+              state.freeMap
           )
       ).apply(instance, PayTpWarpState::new)
   );
@@ -72,6 +78,7 @@ public class PayTpWarpState extends SavedData {
   private final Map<String, Boolean> publicMap;
   private final Map<String, List<String>> invitedMap;
   private final Map<String, Boolean> serverMap;
+  private final Map<String, Boolean> freeMap;
 
   public PayTpWarpState() {
     this.warpMap = new HashMap<>();
@@ -80,6 +87,7 @@ public class PayTpWarpState extends SavedData {
     this.publicMap = new HashMap<>();
     this.invitedMap = new HashMap<>();
     this.serverMap = new HashMap<>();
+    this.freeMap = new HashMap<>();
   }
 
   private PayTpWarpState(
@@ -88,7 +96,8 @@ public class PayTpWarpState extends SavedData {
       Map<String, String> ownerMap,
       Map<String, Boolean> publicMap,
       Map<String, List<String>> invitedMap,
-      Map<String, Boolean> serverMap
+      Map<String, Boolean> serverMap,
+      Map<String, Boolean> freeMap
   ) {
     this.warpMap = new HashMap<>(warpMap);
     this.beaconMap = new HashMap<>(beaconMap);
@@ -99,6 +108,7 @@ public class PayTpWarpState extends SavedData {
         this.invitedMap.put(name, List.copyOf(invited))
     );
     this.serverMap = new HashMap<>(serverMap);
+    this.freeMap = new HashMap<>(freeMap);
   }
 
   // ====================================== //
@@ -110,7 +120,8 @@ public class PayTpWarpState extends SavedData {
       PayTpData warpData,
       PayTpData beaconData,
       UUID owner,
-      boolean publicWarp
+      boolean publicWarp,
+      boolean free
   ) {
     if (warpMap.containsKey(name)) return false;
     for (PayTpData existingBeacon : beaconMap.values()) {
@@ -120,15 +131,17 @@ public class PayTpWarpState extends SavedData {
     if (beaconData != null) beaconMap.put(name, beaconData);
     ownerMap.put(name, owner.toString());
     publicMap.put(name, publicWarp);
+    freeMap.put(name, free);
     invitedMap.put(name, List.of());
     setDirty();
     return true;
   }
 
-  public boolean setServerWarp(String name, PayTpData warpData) {
+  public boolean setServerWarp(String name, PayTpData warpData, boolean free) {
     if (warpMap.containsKey(name)) return false;
     warpMap.put(name, warpData);
     serverMap.put(name, true);
+    freeMap.put(name, free);
     setDirty();
     return true;
   }
@@ -141,6 +154,7 @@ public class PayTpWarpState extends SavedData {
     publicMap.remove(name);
     invitedMap.remove(name);
     serverMap.remove(name);
+    freeMap.remove(name);
     setDirty();
     return true;
   }
@@ -153,6 +167,7 @@ public class PayTpWarpState extends SavedData {
     move(publicMap, name, newName);
     move(invitedMap, name, newName);
     move(serverMap, name, newName);
+    move(freeMap, name, newName);
     setDirty();
     return true;
   }
@@ -198,6 +213,10 @@ public class PayTpWarpState extends SavedData {
 
   public boolean isServer(String name) {
     return serverMap.getOrDefault(name, false);
+  }
+
+  public boolean isFree(String name) {
+    return freeMap.getOrDefault(name, true);
   }
 
   public boolean isInvited(String name, UUID playerId) {

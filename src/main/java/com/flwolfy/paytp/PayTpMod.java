@@ -4,6 +4,7 @@ import com.flwolfy.paytp.command.back.PayTpBackManager;
 import com.flwolfy.paytp.command.PayTpCommand;
 import com.flwolfy.paytp.command.home.PayTpHomeManager;
 import com.flwolfy.paytp.command.warp.PayTpWarpManager;
+import com.flwolfy.paytp.data.economy.PayTpEconomyManager;
 import com.flwolfy.paytp.data.PayTpData;
 import com.flwolfy.paytp.display.PayTpWarpSGUI;
 import com.flwolfy.paytp.util.PayTpMessageSender;
@@ -65,6 +66,10 @@ public class PayTpMod implements ModInitializer {
 
 		ServerTickEvents.END_LEVEL_TICK.register(world -> {
 			if (!world.dimension().equals(Level.OVERWORLD)) return;
+			PayTpEconomyManager.getInstance().tick(
+					world.getServer(),
+					PayTpCommand.economyConfig()
+			);
 			boolean changed = PayTpWarpManager.getInstance().checkWarpState(
 					world.getServer(),
 					name -> {

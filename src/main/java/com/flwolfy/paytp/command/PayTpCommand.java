@@ -6,6 +6,7 @@ import com.flwolfy.paytp.command.home.PayTpHomeManager;
 import com.flwolfy.paytp.command.request.PayTpRequestManager;
 import com.flwolfy.paytp.command.warp.PayTpWarpCommandInput;
 import com.flwolfy.paytp.command.warp.PayTpWarpManager;
+import com.flwolfy.paytp.data.economy.PayTpEconomyManager;
 import com.flwolfy.paytp.data.config.PayTpConfigData;
 import com.flwolfy.paytp.data.config.PayTpConfigManager;
 import com.flwolfy.paytp.data.warp.PayTpWarpPermission;
@@ -36,6 +37,7 @@ import net.minecraft.commands.arguments.DimensionArgument;
 import net.minecraft.commands.SharedSuggestionProvider;
 import net.minecraft.commands.arguments.coordinates.Vec3Argument;
 import net.minecraft.core.BlockPos;
+import net.minecraft.network.chat.Component;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
@@ -46,9 +48,11 @@ import net.minecraft.sounds.SoundEvents;
 import net.minecraft.sounds.SoundSource;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.portal.TeleportTransition;
+import net.minecraft.world.level.levelgen.Heightmap;
 import net.minecraft.world.phys.Vec3;
 
 import java.util.List;
+import java.util.concurrent.ThreadLocalRandom;
 import java.util.concurrent.CompletableFuture;
 
 import org.slf4j.Logger;
@@ -63,6 +67,7 @@ public class PayTpCommand {
   private static PayTpRequestManager requestManager;
   private static PayTpHomeManager homeManager;
   private static PayTpWarpManager warpManager;
+  private static PayTpEconomyManager economyManager;
 
   private static PayTpConfigData configData;
 
@@ -93,6 +98,7 @@ public class PayTpCommand {
     requestManager = PayTpRequestManager.getInstance();
     homeManager = PayTpHomeManager.getInstance();
     warpManager = PayTpWarpManager.getInstance();
+    economyManager = PayTpEconomyManager.getInstance();
   }
 
   /**
@@ -115,12 +121,40 @@ public class PayTpCommand {
     warpManager.setCheckPeriodTicks(configData.warp().checkPeriodTicks());
   }
 
+  public static PayTpConfigData.Economy economyConfig() {
+    return configData == null ? PayTpConfigData.DEFAULT.economy() : configData.economy();
+  }
+
   /**
    * Registers every enabled PayTp command with Brigadier.
    *
    * @param dispatcher the server command dispatcher
    */
   public static void register(CommandDispatcher<CommandSourceStack> dispatcher) {
+    // Registered command tree (literals are configurable unless noted):
+    // /ptphelp
+    // /ptp <x> <y> <z>
+    // /ptp <dimension> <x> <y> <z>             [when cross-dimension is enabled]
+    // /warp-back
+    // /tpa <player>
+    // /tpahere <player>
+    // /tpaccept [player]
+    // /tpdeny [player]
+    // /tpcancel [player]
+    // /home [name]
+    // /home set [name]
+    // /warp
+    // /warp create private|public|server <name>
+    // /warp teleport <name>
+    // /warp delete <name> [forced]
+    // /warp rename <name> <new_name>
+    // /warp invite <name> <player>
+    // /warp exclude <name> <player>
+    // /warp list [all|public|server|owned|invited] [page]
+    // /rtp                                      [Who needs this?]
+    // /warp-list [page]
+    // /tpcooldown <item>
+
     // ===== /ptphelp =====
     String helpCmd = configData.general().helpCommand();
     if (!helpCmd.isEmpty()) {
@@ -215,8 +249,12 @@ public class PayTpCommand {
     if (!homeCmd.isEmpty()) {
       dispatcher.register(Commands.literal(homeCmd)
           .executes(PayTpCommand::payTpHome)
+          .then(Commands.argument("name", StringArgumentType.word())
+              .executes(PayTpCommand::payTpHome))
           .then(Commands.literal("set")
-              .executes(PayTpCommand::payTpSetHome))
+              .executes(PayTpCommand::payTpSetHome)
+              .then(Commands.argument("name", StringArgumentType.word())
+                  .executes(PayTpCommand::payTpSetHome)))
       );
     }
 
@@ -337,6 +375,31 @@ public class PayTpCommand {
       );
     }
 
+    // ===== /rtp =====
+    // Really who needs this
+    if (!configData.economy().randomTeleportCommand().isEmpty()) {
+      dispatcher.register(Commands.literal(configData.economy().randomTeleportCommand())
+          .executes(PayTpCommand::payTpRandomTeleport));
+    }
+
+    // ===== /warp-list (page) =====
+    if (!configData.economy().warpListCommand().isEmpty()) {
+      dispatcher.register(Commands.literal(configData.economy().warpListCommand())
+          .executes(ctx -> payTpListWarp(ctx, 1))
+          .then(Commands.argument("page", IntegerArgumentType.integer(1))
+              .executes(ctx -> payTpListWarp(
+                  ctx, IntegerArgumentType.getInteger(ctx, "page")
+              ))));
+    }
+
+    // ===== /tpcooldown <item> =====
+    if (!configData.economy().cooldownCommand().isEmpty()) {
+      dispatcher.register(Commands.literal(configData.economy().cooldownCommand())
+          .then(Commands.argument("item", StringArgumentType.word())
+              .suggests((ctx, builder) -> SharedSuggestionProvider.suggest(economyManager.sacrificeSuggestions(configData.economy()), builder))
+              .executes(PayTpCommand::payTpCooldown)));
+    }
+
   }
 
   private static int payTpHelp(CommandContext<CommandSourceStack> ctx) {
@@ -415,6 +478,13 @@ public class PayTpCommand {
       PayTpMessageSender.msgSelfTp(sender);
       return 0;
     }
+    PayTpEconomyManager.PaymentPlan requestPlan = economyManager.prepare(
+        sender, configData.economy().commandCosts().tpa(), configData
+    );
+    if (requestPlan == null) {
+      sendCurrencyUnavailable(sender);
+      return 0;
+    }
 
     requestManager.sendRequest(sender, target, () -> {
       PayTpData targetTp = new PayTpData(target.level().dimension(), target.position());
@@ -429,7 +499,8 @@ public class PayTpCommand {
                   target.getName().getString()
               ),
               true
-          ))
+          )),
+          false
       );
 
       if (result == PayTpTeleportResult.SUCCESS) {
@@ -442,6 +513,7 @@ public class PayTpCommand {
       PayTpMessageSender.msgCancelTp(target, sender.getName());
       PayTpMessageSender.msgTpCanceled(sender, target.getName());
     }, configData.request().expireTime());
+    economyManager.commit(requestPlan, configData);
 
     PayTpMessageSender.msgTpRequestSent(sender, target.getName());
     PayTpMessageSender.msgTpRequestReceived(
@@ -484,6 +556,13 @@ public class PayTpCommand {
       PayTpMessageSender.msgSelfTp(sender);
       return 0;
     }
+    PayTpEconomyManager.PaymentPlan requestPlan = economyManager.prepare(
+        sender, configData.economy().commandCosts().tpahere(), configData
+    );
+    if (requestPlan == null) {
+      sendCurrencyUnavailable(sender);
+      return 0;
+    }
 
     requestManager.sendRequest(sender, target, () -> {
 
@@ -497,13 +576,15 @@ public class PayTpCommand {
                   sender.getName().getString()
               ),
               false
-          ))
+          )),
+          false
       );
 
     }, () -> {
       PayTpMessageSender.msgCancelTp(target, sender.getName());
       PayTpMessageSender.msgTpCanceled(sender, target.getName());
     }, configData.request().expireTime());
+    economyManager.commit(requestPlan, configData);
 
     PayTpMessageSender.msgTpRequestSent(sender, target.getName());
     PayTpMessageSender.msgTpRequestReceived(
@@ -639,7 +720,8 @@ public class PayTpCommand {
         player,
         targetTp,
         false,
-        PayTpContext.back(new PayTpContext.Back())
+        PayTpContext.back(new PayTpContext.Back()),
+        false
     );
 
     if (result != PayTpTeleportResult.SUCCESS) {
@@ -649,22 +731,97 @@ public class PayTpCommand {
     return result.commandResult();
   }
 
-  private static int payTpHome(CommandContext<CommandSourceStack> ctx) {
+  private static int payTpRandomTeleport(CommandContext<CommandSourceStack> ctx) {
     ServerPlayer player = ctx.getSource().getPlayer();
     if (player == null) return 0;
 
-    if (!homeManager.hasHome(player)) {
+    ServerLevel world = player.level();
+    PayTpData selected = null;
+    for (int attempt = 0; attempt < 16; attempt++) {
+      int radius = ThreadLocalRandom.current().nextInt(128, 1025);
+      double angle = ThreadLocalRandom.current().nextDouble(0, Math.PI * 2);
+      int x = (int) Math.round(player.getX() + Math.cos(angle) * radius);
+      int z = (int) Math.round(player.getZ() + Math.sin(angle) * radius);
+      BlockPos surface = world.getHeightmapPos(
+          Heightmap.Types.MOTION_BLOCKING_NO_LEAVES, new BlockPos(x, 0, z)
+      );
+      PayTpData target = new PayTpData(
+          world.dimension(), new Vec3(x + 0.5, surface.getY(), z + 0.5)
+      );
+      selected = PayTpSafeChecker.findSafeDestination(
+          player, world, target, configData.general().safeTeleportRange()
+      );
+      if (selected != null) break;
+    }
+
+    if (selected == null) {
+      PayTpMessageSender.msgNoSafeDestination(player);
+      return 0;
+    }
+    return teleport(
+        player,
+        selected,
+        true,
+        PayTpContext.coordinate(new PayTpContext.Coordinate()),
+        true,
+        configData.economy().commandCosts().randomTeleport()
+    ).commandResult();
+  }
+
+  private static int payTpCooldown(CommandContext<CommandSourceStack> ctx) {
+    ServerPlayer player = ctx.getSource().getPlayer();
+    if (player == null) return 0;
+    String suggestion = StringArgumentType.getString(ctx, "item");
+    if (!economyManager.sacrifice(player, suggestion, configData.economy())) {
+      PayTpMessageSender.msgCurrencyUnavailable(player, Component.literal(suggestion));
+      return 0;
+    }
+    player.sendSystemMessage(Component.literal(
+        "Cooldown reduced using " + suggestion + "."
+    ));
+    return Command.SINGLE_SUCCESS;
+  }
+
+  private static void sendCurrencyUnavailable(ServerPlayer player) {
+    PayTpMessageSender.msgCurrencyUnavailable(
+        player,
+        new ItemStack(PayTpItemHandler.getItemByStringId(
+            configData.price().currencyItem()
+        )).getHoverName()
+    );
+  }
+
+  private static String optionalStringArgument(
+      CommandContext<CommandSourceStack> context,
+      String name,
+      String fallback
+  ) {
+    try {
+      return StringArgumentType.getString(context, name);
+    } catch (IllegalArgumentException ignored) {
+      return fallback;
+    }
+  }
+
+  private static int payTpHome(CommandContext<CommandSourceStack> ctx) {
+    ServerPlayer player = ctx.getSource().getPlayer();
+    if (player == null) return 0;
+    String name = optionalStringArgument(ctx, "name", "default");
+
+    if (!homeManager.hasHome(player, name)) {
       PayTpMessageSender.msgHomeNotSet(player);
       return 0;
     }
 
-    PayTpData home = homeManager.getHome(player);
+    PayTpData home = homeManager.getHome(player, name);
 
     PayTpTeleportResult result = teleport(
         player,
         home,
         true,
-        PayTpContext.home(new PayTpContext.Home())
+        PayTpContext.home(new PayTpContext.Home()),
+        true,
+        configData.economy().commandCosts().home()
     );
 
     if (result == PayTpTeleportResult.SUCCESS) {
@@ -677,8 +834,33 @@ public class PayTpCommand {
   private static int payTpSetHome(CommandContext<CommandSourceStack> ctx) {
     ServerPlayer player = ctx.getSource().getPlayer();
     if (player == null) return 0;
+    String name = optionalStringArgument(ctx, "name", "default");
+    boolean existing = homeManager.hasHome(player, name);
+    if (!existing && homeManager.homeCount(player) >= configData.economy().homeCosts().maxHomes()) {
+      PayTpMessageSender.msgHomeLimit(player, configData.economy().homeCosts().maxHomes());
+      return 0;
+    }
 
-    homeManager.setHome(player, configData.home().setRespawnPoint());
+    int homeCost = existing
+        ? configData.economy().homeCosts().additionalHomeCost()
+        : configData.economy().homeCosts().setHomeCost();
+    PayTpEconomyManager.PaymentPlan plan = economyManager.prepare(
+        player, homeCost, configData
+    );
+    if (plan == null) {
+      PayTpMessageSender.msgCurrencyUnavailable(
+          player,
+          new ItemStack(PayTpItemHandler.getItemByStringId(
+              configData.price().currencyItem()
+          )).getHoverName()
+      );
+      return 0;
+    }
+    homeManager.setHome(player, name, configData.home().setRespawnPoint());
+    if (!economyManager.commit(plan, configData)) {
+      PayTpMessageSender.msgPaymentError(player);
+      return 0;
+    }
     PayTpMessageSender.msgHomeSet(player);
     if (configData.home().setRespawnPoint()) {
       PayTpMessageSender.msgHomeRespawnSet(player);
@@ -737,7 +919,9 @@ public class PayTpCommand {
                     warp.ownerId().toString(),
                     warp.ownerName()
                 )
-        ))
+        )),
+        !warp.free(),
+        configData.economy().warpCosts().defaultCost()
     ).commandResult();
   }
 
@@ -909,7 +1093,12 @@ public class PayTpCommand {
     }
 
     PayTpWarpManager.OperationResult createResult =
-        warpManager.createWarp(player, name, publicWarp);
+        warpManager.createWarp(
+            player,
+            name,
+            publicWarp,
+            configData.economy().warpCosts().freeByDefault()
+        );
     if (createResult != PayTpWarpManager.OperationResult.SUCCESS) {
       if (createResult == PayTpWarpManager.OperationResult.BEACON_OCCUPIED) {
         PayTpMessageSender.msgWarpBeaconOccupied(player, name);
@@ -942,7 +1131,11 @@ public class PayTpCommand {
     if (player == null) return 0;
 
     PayTpWarpManager.OperationResult result =
-        warpManager.createServerWarp(player, name);
+        warpManager.createServerWarp(
+            player,
+            name,
+            configData.economy().warpCosts().freeByDefault()
+        );
     if (result != PayTpWarpManager.OperationResult.SUCCESS) {
       PayTpMessageSender.msgWarpExist(player, name);
       return 0;
@@ -1208,6 +1401,27 @@ public class PayTpCommand {
       boolean recordToBackStack,
       PayTpContext context
   ) {
+    return teleport(player, targetData, recordToBackStack, context, true, null);
+  }
+
+  private static PayTpTeleportResult teleport(
+      ServerPlayer player,
+      PayTpData targetData,
+      boolean recordToBackStack,
+      PayTpContext context,
+      boolean charge
+  ) {
+    return teleport(player, targetData, recordToBackStack, context, charge, null);
+  }
+
+  private static PayTpTeleportResult teleport(
+      ServerPlayer player,
+      PayTpData targetData,
+      boolean recordToBackStack,
+      PayTpContext context,
+      boolean charge,
+      Integer fixedCost
+  ) {
     // ---------------------------------
     // Fetch teleport info
     // ---------------------------------
@@ -1219,14 +1433,32 @@ public class PayTpCommand {
     // ---------------------------------
     // Calculate price and register callbacks
     // ---------------------------------
-    int price = PayTpCalculator.calculatePrice(
-        fromData,
-        targetData,
-        context,
-        player,
-        callback,
-        configData.price()
-    );
+    PayTpEconomyManager.PaymentPlan economyPlan = null;
+    int price;
+    if (!charge) {
+      price = 0;
+    } else if (fixedCost != null) {
+      economyPlan = economyManager.prepare(player, fixedCost, configData);
+      if (economyPlan == null) {
+        PayTpMessageSender.msgCurrencyUnavailable(
+            player,
+            new ItemStack(PayTpItemHandler.getItemByStringId(
+                configData.price().currencyItem()
+            )).getHoverName()
+        );
+        return PayTpTeleportResult.INSUFFICIENT_FUNDS;
+      }
+      price = 0;
+    } else {
+      price = PayTpCalculator.calculatePrice(
+          fromData,
+          targetData,
+          context,
+          player,
+          callback,
+          configData.price()
+      );
+    }
     if (price < 0) {
       LOGGER.warn("Price algorithm canceled payment with result {}", price);
       PayTpMessageSender.msgPaymentError(player);
@@ -1276,35 +1508,41 @@ public class PayTpCommand {
     // Check payment
     // ---------------------------------
     try {
-      int balance = PayTpCalculator.checkBalance(
-          configData.price().currencyItem(),
-          player,
-          configData.deductionFlags()
-      );
-      if (balance < price) {
-        PayTpMessageSender.msgTpFailed(
+      if (charge) {
+        if (fixedCost != null) {
+          // Fixed economy costs are committed only after teleport succeeds.
+        } else {
+        int balance = PayTpCalculator.checkBalance(
+            configData.price().currencyItem(),
             player,
-            (new ItemStack(PayTpItemHandler.getItemByStringId(
-                configData.price().currencyItem()
-            ))).getHoverName(),
-            price,
-            balance
+            configData.deductionFlags()
         );
+        if (balance < price) {
+          PayTpMessageSender.msgTpFailed(
+              player,
+              (new ItemStack(PayTpItemHandler.getItemByStringId(
+                  configData.price().currencyItem()
+              ))).getHoverName(),
+              price,
+              balance
+          );
 
-        callback.onFailure().execute();
-        return PayTpTeleportResult.INSUFFICIENT_FUNDS;
-      }
+          callback.onFailure().execute();
+          return PayTpTeleportResult.INSUFFICIENT_FUNDS;
+        }
 
-      if (!PayTpCalculator.proceedPayment(
-          configData.price().currencyItem(),
-          player,
-          price,
-          configData.deductionFlags()
-      )) {
-        LOGGER.error("Payment proceed failed");
-        PayTpMessageSender.msgPaymentError(player);
-        callback.onFailure().execute();
-        return PayTpTeleportResult.FAILED;
+        if (!PayTpCalculator.proceedPayment(
+            configData.price().currencyItem(),
+            player,
+            price,
+            configData.deductionFlags()
+        )) {
+          LOGGER.error("Payment proceed failed");
+          PayTpMessageSender.msgPaymentError(player);
+          callback.onFailure().execute();
+          return PayTpTeleportResult.FAILED;
+        }
+        }
       }
     } catch (Exception e) {
       LOGGER.error("Payment process failed", e);
@@ -1392,6 +1630,11 @@ public class PayTpCommand {
 
     try {
       player.teleport(teleportTarget);
+      if (economyPlan != null && !economyManager.commit(economyPlan, configData)) {
+        PayTpMessageSender.msgPaymentError(player);
+        callback.onFailure().execute();
+        return PayTpTeleportResult.FAILED;
+      }
     } catch (RuntimeException e) {
       LOGGER.error("Teleport execution failed", e);
       callback.onFailure().execute();

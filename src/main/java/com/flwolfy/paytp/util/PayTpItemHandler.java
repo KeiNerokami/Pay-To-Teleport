@@ -95,6 +95,31 @@ public final class PayTpItemHandler {
     return remaining;
   }
 
+  /** Removes items only from the nine hotbar slots of a player inventory. */
+  public static boolean removeHotbarItem(Container inventory, Item target, int amount) {
+    if (amount <= 0) return true;
+    if (getHotbarCount(inventory, target) < amount) return false;
+    int remaining = amount;
+    for (int slot = 0; slot < 9 && remaining > 0; slot++) {
+      ItemStack stack = inventory.getItem(slot);
+      if (!stack.is(target)) continue;
+      int removed = Math.min(stack.getCount(), remaining);
+      stack.shrink(removed);
+      remaining -= removed;
+    }
+    inventory.setChanged();
+    return true;
+  }
+
+  private static int getHotbarCount(Container inventory, Item target) {
+    int count = 0;
+    for (int slot = 0; slot < 9; slot++) {
+      ItemStack stack = inventory.getItem(slot);
+      if (stack.is(target)) count += stack.getCount();
+    }
+    return count;
+  }
+
   /**
    * Removes up to a requested amount from shulker boxes inside a container.
    *

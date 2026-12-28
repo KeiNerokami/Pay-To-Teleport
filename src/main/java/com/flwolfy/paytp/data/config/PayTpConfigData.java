@@ -27,7 +27,8 @@ public record PayTpConfigData(
     Home home,
     Back back,
     Warp warp,
-    Price price
+    Price price,
+    Economy economy
 ) {
 
   public record General(
@@ -95,6 +96,46 @@ public record PayTpConfigData(
 
   }
 
+  /** Configures fixed command costs and the in-game-time credit economy. */
+  public record Economy(
+      String randomTeleportCommand,
+      String warpListCommand,
+      String cooldownCommand,
+      int creditIntervalHours,
+      int minCredits,
+      int maxCredits,
+      CommandCosts commandCosts,
+      HomeCosts homeCosts,
+      WarpCosts warpCosts,
+      List<Sacrifice> sacrifices
+  ) {
+    public record CommandCosts(
+        int tpa,
+        int tpahere,
+        int randomTeleport,
+        int home,
+        int warp
+    ) {}
+
+    public record HomeCosts(
+        int maxHomes,
+        int setHomeCost,
+        int additionalHomeCost
+    ) {}
+
+    public record WarpCosts(
+        boolean freeByDefault,
+        int defaultCost
+    ) {}
+
+    /** Defines a hotbar item that reduces the credit cooldown. */
+    public record Sacrifice(
+        String suggestion,
+        String item,
+        int cooldownReductionHours
+    ) {}
+  }
+
   public static final PayTpConfigData DEFAULT = new PayTpConfigData(
       new General(
           "en_us",
@@ -112,24 +153,24 @@ public record PayTpConfigData(
       ),
       new Request(
           new Request.RequestCommand(
-              "ptpto",
-              "ptphere",
-              "ptpaccept",
-              "ptpdeny",
-              "ptpcancel"
+              "tpa",
+              "tpahere",
+              "tpaccept",
+              "tpdeny",
+              "tpcancel"
           ),
           10
       ),
       new Home(
-          "ptphome",
+          "home",
           false
       ),
       new Back(
-          "ptpback",
+          "warp-back",
           10
       ),
       new Warp(
-          "ptpwarp",
+          "warp",
           PayTpWarpPermission.GAMEMASTERS,
           false,
           100,
@@ -212,6 +253,21 @@ public record PayTpConfigData(
               false,
               false
           )
+      ),
+      new Economy(
+          "rtp",
+          "warp-list",
+          "tpcooldown",
+          4,
+          0,
+          3,
+          new Economy.CommandCosts(1, 1, 2, 1, 1),
+          new Economy.HomeCosts(3, 1, 2),
+          new Economy.WarpCosts(true, 1),
+          List.of(
+              new Economy.Sacrifice("divine_fragment", "minecraft:turtle_scute", 5), // added
+              new Economy.Sacrifice("diamond", "minecraft:diamond", 24) // updated to 24 Hours
+          )
       )
   );
 
@@ -271,6 +327,57 @@ public record PayTpConfigData(
       invalidFields.add("warp.serverWarpPermission");
     }
 
+    if (economy.minCredits() < 0) invalidFields.add("economy.minCredits");
+    if (economy.maxCredits() < economy.minCredits()) {
+      invalidFields.add("economy.maxCredits");
+    }
+    if (economy.creditIntervalHours() <= 0) {
+      invalidFields.add("economy.creditIntervalHours");
+    }
+    if (economy.commandCosts().tpa() < 0) invalidFields.add("economy.commandCosts.tpa");
+    if (economy.commandCosts().tpahere() < 0) {
+      invalidFields.add("economy.commandCosts.tpahere");
+    }
+    if (economy.commandCosts().randomTeleport() < 0) {
+      invalidFields.add("economy.commandCosts.randomTeleport");
+    }
+    if (economy.commandCosts().home() < 0) {
+      invalidFields.add("economy.commandCosts.home");
+    }
+    if (economy.commandCosts().warp() < 0) {
+      invalidFields.add("economy.commandCosts.warp");
+    }
+    if (economy.homeCosts().maxHomes() < 1) {
+      invalidFields.add("economy.homeCosts.maxHomes");
+    }
+    if (economy.homeCosts().setHomeCost() < 0) {
+      invalidFields.add("economy.homeCosts.setHomeCost");
+    }
+    if (economy.homeCosts().additionalHomeCost() < 0) {
+      invalidFields.add("economy.homeCosts.additionalHomeCost");
+    }
+    if (economy.warpCosts().defaultCost() < 0) {
+      invalidFields.add("economy.warpCosts.defaultCost");
+    }
+    for (int i = 0; i < economy.sacrifices().size(); i++) {
+      Economy.Sacrifice sacrifice = economy.sacrifices().get(i);
+      if (sacrifice.suggestion() == null || sacrifice.suggestion().isBlank()) {
+        invalidFields.add("economy.sacrifices[" + i + "].suggestion");
+      }
+      if (sacrifice.item() == null || sacrifice.item().isBlank()) {
+        invalidFields.add("economy.sacrifices[" + i + "].item");
+      } else {
+        try {
+          PayTpItemHandler.getItemByStringId(sacrifice.item());
+        } catch (RuntimeException e) {
+          invalidFields.add("economy.sacrifices[" + i + "].item");
+        }
+      }
+      if (sacrifice.cooldownReductionHours() <= 0) {
+        invalidFields.add("economy.sacrifices[" + i + "].cooldownReductionHours");
+      }
+    }
+
     // Currency Item
     try {
       PayTpItemHandler.getItemByStringId(price.currencyItem());
@@ -311,7 +418,10 @@ public record PayTpConfigData(
         Map.entry("request.requestCommand.cancelCommand", request.requestCommand().cancelCommand()),
         Map.entry("home.homeCommand", home.homeCommand()),
         Map.entry("back.backCommand", back.backCommand()),
-        Map.entry("warp.warpCommand", warp.warpCommand())
+        Map.entry("warp.warpCommand", warp.warpCommand()),
+        Map.entry("economy.randomTeleportCommand", economy.randomTeleportCommand()),
+        Map.entry("economy.warpListCommand", economy.warpListCommand()),
+        Map.entry("economy.cooldownCommand", economy.cooldownCommand())
     ).forEach((fieldPath, command) -> {
       if (command.isEmpty()) return;
       String duplicate = commands.putIfAbsent(command, fieldPath);

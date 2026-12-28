@@ -125,6 +125,19 @@ public final class PayTpMessageSender {
     player.sendSystemMessage(msg);
   }
 
+  public static void msgHomeLimit(ServerPlayer player, int maxHomes) {
+    player.sendSystemMessage(Component.literal(
+        "You have reached the maximum number of homes (" + maxHomes + ")."
+    ).withStyle(PayTpTextBuilder.DEFAULT_WARN_COLOR));
+  }
+
+  public static void msgCurrencyUnavailable(ServerPlayer player, Component currencyItemText) {
+    player.sendSystemMessage(Component.literal(
+        "Command not usable: you do not obtain " + currencyItemText.getString()
+            + " to use this command."
+    ).withStyle(PayTpTextBuilder.DEFAULT_WARN_COLOR));
+  }
+
   public static void msgCrossDimensionDisabled(ServerPlayer player) {
     Component msg = Component.empty()
         .append(PayTpTextBuilder.format(

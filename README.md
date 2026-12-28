@@ -89,11 +89,11 @@ Waypoint names may contain Unicode and special characters without quotes as long
   },
   "request": {
     "requestCommand": {
-      "toCommand": "ptpto",
-      "hereCommand": "ptphere",
-      "acceptCommand": "ptpaccept",
-      "denyCommand": "ptpdeny",
-      "cancelCommand": "ptpcancel"
+      "toCommand": "tpa",
+      "hereCommand": "tpahere",
+      "acceptCommand": "tpaccept",
+      "denyCommand": "tpdeny",
+      "cancelCommand": "tpcancel"
     },
     "expireTime": 10
   },
@@ -123,6 +123,42 @@ Waypoint names may contain Unicode and special characters without quotes as long
       "allowShulkerBox": false,
       "prioritizeShulkerBox": false
     }
+  },
+  "economy": {
+    "randomTeleportCommand": "rtp",
+    "warpListCommand": "warp-list",
+    "cooldownCommand": "tpcooldown",
+    "creditIntervalHours": 4,
+    "minCredits": 0,
+    "maxCredits": 3,
+    "commandCosts": {
+      "tpa": 1,
+      "tpahere": 1,
+      "randomTeleport": 2,
+      "home": 1,
+      "warp": 1
+    },
+    "homeCosts": {
+      "maxHomes": 3,
+      "setHomeCost": 1,
+      "additionalHomeCost": 2
+    },
+    "warpCosts": {
+      "freeByDefault": true,
+      "defaultCost": 1
+    },
+    "sacrifices": [
+      {
+        "suggestion": "divine_fragment",
+        "item": "minecraft:turtle_scute",
+        "cooldownReductionHours": 5
+      },
+      {
+        "suggestion": "diamond",
+        "item": "minecraft:diamond",
+        "cooldownReductionHours": 24
+      }
+    ]
   }
 }
 ```
